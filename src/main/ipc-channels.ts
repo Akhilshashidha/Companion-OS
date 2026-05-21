@@ -1,0 +1,15 @@
+export const IPC = {
+  CHAR_CLICK: 'char:click',
+  CHAR_TICK: 'char:tick',
+  CHAR_SET_FLIP: 'char:set-flip',
+  CHAR_PLAY: 'char:play',
+  CHAR_PAUSE: 'char:pause',
+  CHAR_SEEK_START: 'char:seek-start',
+  POPOVER_SEND: 'popover:send',
+  POPOVER_SLASH: 'popover:slash',
+  POPOVER_READY: 'popover:ready',
+  POPOVER_PROVIDER: 'popover:provider-switch',
+  SESSION_EVENT: 'session:event',
+  GET_STATE: 'state:get',
+  STORE_GET: 'store:get',
+} as const;

@@ -1,0 +1,201 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  font-family: system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius, 16px);
+  border: var(--border-width, 2px) solid var(--border, #ccc);
+  background: var(--bg, #fff);
+  overflow: hidden;
+  /* Subtle shadow matching lil-agents */
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.10);
+}
+
+/* ── Title bar ─────────────────────────────────────────────────────────── */
+
+#titlebar {
+  height: 28px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--title-bg, #f5f5f5);
+  border-bottom: 1px solid var(--separator, #ddd);
+  gap: 4px;
+}
+
+#provider-btn {
+  flex: 1;
+  text-align: left;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-weight: var(--title-weight, 700);
+  color: var(--title-text, #333);
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#provider-btn:hover { opacity: 0.8; }
+
+#refresh-btn, #copy-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.65;
+  font-size: 14px;
+  color: var(--title-text, #333);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+#refresh-btn:hover, #copy-btn:hover {
+  opacity: 1;
+  background: var(--input-bg, rgba(0,0,0,0.06));
+}
+
+/* ── Separator line ─────────────────────────────────────────────────────── */
+
+#sep {
+  height: 1px;
+  background: var(--separator, #ddd);
+  flex-shrink: 0;
+}
+
+/* ── Terminal output area ───────────────────────────────────────────────── */
+
+#terminal {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px 6px;
+  font-size: var(--font-size, 12px);
+  line-height: 1.5;
+  color: var(--text, #222);
+  word-break: break-word;
+}
+
+/* Scrollbar */
+#terminal::-webkit-scrollbar { width: 5px; }
+#terminal::-webkit-scrollbar-track { background: transparent; }
+#terminal::-webkit-scrollbar-thumb {
+  background: var(--separator, rgba(0,0,0,0.15));
+  border-radius: 3px;
+}
+
+/* ── Input area ─────────────────────────────────────────────────────────── */
+
+#input {
+  margin: 4px 10px 10px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--input-radius, 8px);
+  background: var(--input-bg, #f9f9f9);
+  font: inherit;
+  font-size: var(--font-size, 12px);
+  color: var(--text, #222);
+  outline: none;
+  flex-shrink: 0;
+}
+
+#input::placeholder { color: var(--text-dim, #888); }
+#input:focus { box-shadow: 0 0 0 2px var(--accent, #666) 20; }
+
+/* ── Message types ──────────────────────────────────────────────────────── */
+
+.user-line {
+  margin: 6px 0 4px;
+}
+
+.prompt {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.assistant-block {
+  margin: 4px 0 8px;
+  white-space: pre-wrap;
+}
+
+.tool-use {
+  margin: 3px 0;
+  font-size: calc(var(--font-size, 12px) * 0.92);
+}
+
+.tool-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tool-result {
+  margin: 1px 0 3px;
+  font-size: calc(var(--font-size, 12px) * 0.9);
+}
+
+.err { color: var(--error); margin: 3px 0; }
+.ok  { color: var(--success); margin: 3px 0; }
+.dim { color: var(--text-dim); }
+
+.session-start {
+  color: var(--accent);
+  margin-bottom: 6px;
+  font-size: calc(var(--font-size, 12px) * 0.9);
+}
+
+.welcome-line {
+  margin: 3px 0;
+  line-height: 1.6;
+}
+
+.spacer { height: 8px; }
+
+.help-block {
+  margin: 4px 0 8px;
+  line-height: 1.8;
+}
+
+/* ── Code blocks ────────────────────────────────────────────────────────── */
+
+code {
+  font-family: "Cascadia Mono", "SF Mono", Consolas, monospace;
+  background: var(--input-bg);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 0.92em;
+}
+
+pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: var(--input-bg);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 0.9em;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+strong { font-weight: 600; }

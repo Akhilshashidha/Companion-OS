@@ -1,0 +1,20 @@
+node_modules/
+dist/
+release/
+*.log
+.DS_Store
+
+# Test/debug artifacts from development
+*.txt
+assets/tmp-frames/
+assets/alpha-*.png
+assets/frame-*.png
+assets/bruce-hang.png
+assets/corner-pixel.png
+assets/alpha-test.html
+assets/videos/walk-bruce-01-*.webm
+assets/videos/walk-bruce-correct.webm
+assets/videos/walk-bruce-test.webm
+assets/videos/walk-jazz-correct.webm
+assets/videos/test-*.webm
+2068

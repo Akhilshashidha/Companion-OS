@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <video id="walker" loop muted playsinline></video>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const name = params.get('name') || '';
+    const videoBase = params.get('video') || '';
+    const video = document.getElementById('walker');
+
+    // Load video — WebM VP8 alpha is always used on Electron/Chromium.
+    // Fall back to MOV only on macOS if WebM fails (for HEVC alpha support).
+    function loadVideo() {
+      const webmSrc = videoBase.replace(/\\/g, '/').replace(/\.mov$/, '.webm');
+      const movSrc = videoBase.replace(/\\/g, '/');
+      const prefix = webmSrc.startsWith('/') ? 'file://' : 'file:///';
+      video.src = prefix + webmSrc;
+      video.addEventListener('error', () => {
+        if (video.src.includes('.webm') && movSrc !== webmSrc) {
+          const mPrefix = movSrc.startsWith('/') ? 'file://' : 'file:///';
+          video.src = mPrefix + movSrc;
+        }
+      });
+    }
+
+    loadVideo();
+
+    video.addEventListener('loadeddata', () => {
+      window.companion?.videoReady?.(name);
+    });
+
+    // ── Click-through via mouse position tracking ─────────────────────────
+    // Default: ignore mouse events (pass through to desktop).
+    // When mouse enters the character's approximate hit zone, disable ignore
+    // so clicks land on this window and fire the click handler.
+    let ignoreActive = true;
+
+    function isInHitZone(x, y) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const insetX = w * 0.18;
+      const insetY = h * 0.12;
+      return x >= insetX && x <= w - insetX && y >= insetY && y <= h - insetY;
+    }
+
+    document.addEventListener('mousemove', (e) => {
+      const inZone = isInHitZone(e.clientX, e.clientY);
+      if (inZone && ignoreActive) {
+        ignoreActive = false;
+        window.companion?.setIgnoreMouse?.(false);
+      } else if (!inZone && !ignoreActive) {
+        ignoreActive = true;
+        window.companion?.setIgnoreMouse?.(true);
+      }
+    });
+
+    document.addEventListener('mouseleave', () => {
+      if (!ignoreActive) {
+        ignoreActive = true;
+        window.companion?.setIgnoreMouse?.(true);
+      }
+    });
+
+    // ── Click handler ─────────────────────────────────────────────────────
+    video.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isInHitZone(e.clientX, e.clientY)) {
+        window.companion?.click?.(name);
+      }
+    });
+
+    // ── Playback control from main process ───────────────────────────────
+    window.companion?.onPlay?.(() => {
+      video.currentTime = 0;
+      video.play().catch(() => {});
+    });
+
+    window.companion?.onPause?.(() => {
+      video.pause();
+      video.currentTime = 0;
+    });
+
+    window.companion?.onSeekStart?.(() => {
+      video.currentTime = 0;
+    });
+
+    window.companion?.onSetFlip?.((goingRight) => {
+      video.style.transform = goingRight ? 'scaleX(1)' : 'scaleX(-1)';
+    });
+  </script>
+</body>
+</html>
