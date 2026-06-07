@@ -6,7 +6,19 @@ import { PROVIDERS, isProviderAvailable } from '../shared/providers';
 import { THEMES } from '../shared/themes';
 import { screen } from 'electron';
 import { getOpenClawConfig } from './sessions/openclaw';
+import { openHub } from './hub';
 import type { AgentProviderId, CharacterSizeId } from '../shared/types';
+
+// ── Update-ready state ────────────────────────────────────────────────────────
+let _updateReady = false;
+let _onRestart: (() => void) | null = null;
+let _rebuild: (() => void) | null = null;
+
+export function markUpdateReady(onRestart: () => void): void {
+  _updateReady = true;
+  _onRestart = onRestart;
+  _rebuild?.();
+}
 
 export function createTray(controller: CompanionController): Tray {
   const iconPath = path.join(__dirname, '..', '..', 'assets', 'tray-icon.png');
@@ -21,26 +33,30 @@ export function createTray(controller: CompanionController): Tray {
   const tray = new Tray(icon.resize({ width: 16, height: 16 }));
   tray.setToolTip('companion-os');
 
-  const rebuild = () => {
+  const rebuild = (): void => {
     const store = new Store();
     const soundsOn = store.get('soundsEnabled') !== false;
     const currentProvider = controller.characters[0]?.provider ?? 'claude';
     const currentSize = controller.characters[0]?.size ?? 'large';
-    const currentTheme = (store.get('selectedThemeName') as string) || 'Peach';
+    const currentTheme = (store.get('selectedThemeName') as string) || 'Sunny Light';
 
-    const providerSubmenu: Electron.MenuItemConstructorOptions[] = PROVIDERS.map((p) => ({
-      label: p.displayName,
-      type: 'radio',
-      checked: p.id === currentProvider,
-      enabled: p.id === 'openclaw' ? true : isProviderAvailable(p.id),
-      click: () => controller.setProviderAll(p.id),
-    }));
-
-    providerSubmenu.push({ type: 'separator' });
-    providerSubmenu.push({
-      label: 'Advanced Settings…',
-      click: () => void showOpenClawSettings(controller),
-    });
+    const mainProviders = PROVIDERS.filter(p =>
+      ['claude', 'copilot', 'gemini', 'codex'].includes(p.id)
+    );
+    const providerSubmenu: Electron.MenuItemConstructorOptions[] = [
+      ...mainProviders.map(p => ({
+        label: isProviderAvailable(p.id) ? p.displayName : `${p.displayName} — not installed`,
+        type: 'radio' as const,
+        checked: currentProvider === p.id,
+        enabled: isProviderAvailable(p.id),
+        click: () => controller.setProviderAll(p.id),
+      })),
+      { type: 'separator' as const },
+      {
+        label: 'Advanced Settings…',
+        click: () => void showOpenClawSettings(controller),
+      },
+    ];
 
     const sizeSubmenu: { label: string; type: 'radio'; checked: boolean; click: () => void }[] = [
       { label: 'Large', type: 'radio', checked: currentSize === 'large', click: () => controller.setSizeAll('large') },
@@ -78,9 +94,20 @@ export function createTray(controller: CompanionController): Tray {
       })),
     ];
 
+    const updateItems: Electron.MenuItemConstructorOptions[] = _updateReady
+      ? [
+          {
+            label: '⟳ Restart to install update',
+            click: () => _onRestart?.(),
+          },
+          { type: 'separator' as const },
+        ]
+      : [];
+
     const menu = Menu.buildFromTemplate([
+      ...updateItems,
       {
-        label: 'Bruce',
+        label: 'Sunny',
         type: 'checkbox',
         checked: controller.characters[0]?.isManuallyVisible ?? true,
         click: () => {
@@ -89,13 +116,27 @@ export function createTray(controller: CompanionController): Tray {
         },
       },
       {
-        label: 'Jazz',
+        label: 'Sinnu',
         type: 'checkbox',
         checked: controller.characters[1]?.isManuallyVisible ?? true,
         click: () => {
           controller.toggleCharacter(1);
           rebuild();
         },
+      },
+      { type: 'separator' },
+      {
+        label: 'Hide All',
+        click: () => { controller.hideAll(); rebuild(); },
+      },
+      {
+        label: 'Show All',
+        click: () => { controller.showAll(); rebuild(); },
+      },
+      { type: 'separator' },
+      {
+        label: 'Companion Hub…',
+        click: () => openHub(controller),
       },
       { type: 'separator' },
       {
@@ -111,10 +152,19 @@ export function createTray(controller: CompanionController): Tray {
       { label: 'Style', submenu: themeSubmenu },
       { label: 'Display', submenu: displaySubmenu },
       { type: 'separator' },
+      {
+        label: 'Reset Onboarding…',
+        click: () => { controller.resetOnboarding(); rebuild(); },
+      },
+      { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]);
     tray.setContextMenu(menu);
   };
+
+  _rebuild = rebuild;
+
+  tray.on('click', () => openHub(controller));
 
   rebuild();
   return tray;

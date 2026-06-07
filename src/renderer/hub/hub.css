@@ -1,0 +1,320 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  color: #e8e8e8;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+/* ── Title bar ─────────────────────────────────────────────────────────────── */
+
+#titlebar {
+  height: 44px;
+  background: #0a0a0a;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#title-text {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #e05a00;
+}
+
+#close-btn {
+  -webkit-app-region: no-drag;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: rgba(255,255,255,0.35);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+#close-btn:hover { background: rgba(255,255,255,0.09); color: #fff; }
+
+/* ── Scrollable content ────────────────────────────────────────────────────── */
+
+#content {
+  height: calc(100% - 44px);
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+
+#content::-webkit-scrollbar { width: 4px; }
+#content::-webkit-scrollbar-track { background: transparent; }
+#content::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+}
+
+/* ── Section ───────────────────────────────────────────────────────────────── */
+
+.settings-section {
+  padding: 14px 20px 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(255,255,255,0.28);
+  margin-bottom: 10px;
+}
+
+/* ── Setting row ───────────────────────────────────────────────────────────── */
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  gap: 12px;
+}
+
+.setting-label {
+  color: rgba(255,255,255,0.72);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* ── Toggle switch ─────────────────────────────────────────────────────────── */
+
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  border: none;
+  background: rgba(255,255,255,0.14);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s;
+  padding: 0;
+}
+.toggle.on { background: #e05a00; }
+
+.toggle .thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.18s;
+  pointer-events: none;
+}
+.toggle.on .thumb { transform: translateX(18px); }
+
+/* ── Select ────────────────────────────────────────────────────────────────── */
+
+.setting-select {
+  background: #111111;
+  color: #e8e8e8;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  min-width: 120px;
+  max-width: 180px;
+}
+.setting-select:focus { border-color: rgba(224,90,0,0.6); }
+.setting-select option { background: #111111; }
+
+/* ── Character section header ──────────────────────────────────────────────── */
+
+.char-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.char-emoji {
+  font-size: 22px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.char-info { flex: 1; min-width: 0; }
+
+.char-name-input {
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid transparent;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  width: 100%;
+  max-width: 200px;
+  outline: none;
+  padding: 0 0 2px;
+  transition: border-color 0.15s;
+}
+.char-name-input:focus { border-bottom-color: #e05a00; }
+
+.char-role-label {
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+  margin-top: 3px;
+}
+
+/* ── Size radio group ──────────────────────────────────────────────────────── */
+
+.size-group {
+  display: flex;
+  gap: 16px;
+}
+
+.size-opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255,255,255,0.68);
+  font-size: 12px;
+  cursor: pointer;
+}
+.size-opt input[type="radio"] {
+  accent-color: #e05a00;
+  cursor: pointer;
+  width: 13px;
+  height: 13px;
+}
+
+/* ── Action buttons ────────────────────────────────────────────────────────── */
+
+.action-row {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0 14px;
+}
+
+.action-btn {
+  padding: 6px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.13);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.7);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.action-btn:hover {
+  background: rgba(255,255,255,0.11);
+  border-color: rgba(255,255,255,0.22);
+}
+.action-btn:disabled { opacity: 0.4; cursor: default; }
+
+.action-btn.danger {
+  color: rgb(240,110,90);
+  border-color: rgba(220,70,50,0.35);
+}
+.action-btn.danger:hover {
+  background: rgba(220,70,50,0.14);
+  border-color: rgba(220,70,50,0.6);
+}
+
+/* ── Telegram text inputs ──────────────────────────────────────────────────── */
+
+.tg-input {
+  background: #111111;
+  color: #e8e8e8;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  min-width: 0;
+  flex: 1;
+}
+.tg-input:focus { border-color: rgba(224,90,0,0.6); }
+.tg-input::placeholder { color: rgba(255,255,255,0.25); }
+
+/* ── Confirm modal ─────────────────────────────────────────────────────────── */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+.modal-overlay.hidden { display: none; }
+
+.modal {
+  background: #0d0d0d;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 22px 24px;
+  width: 300px;
+  box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+}
+
+#modal-msg {
+  font-size: 13px;
+  color: rgba(255,255,255,0.78);
+  line-height: 1.55;
+  margin-bottom: 18px;
+}
+
+.modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#modal-cancel {
+  padding: 6px 18px;
+  border: 1px solid rgba(255,255,255,0.13);
+  background: transparent;
+  color: rgba(255,255,255,0.55);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#modal-cancel:hover { background: rgba(255,255,255,0.07); }
+
+#modal-confirm {
+  padding: 6px 18px;
+  border: 1px solid rgba(220,70,50,0.45);
+  background: rgba(220,70,50,0.18);
+  color: rgb(240,110,90);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#modal-confirm:hover { background: rgba(220,70,50,0.32); }

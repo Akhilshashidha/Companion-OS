@@ -2,12 +2,12 @@
 
 Cross-platform port of [lil-agents](https://github.com/ryanstephen/lil-agents) for **Windows** and **Linux** (and macOS), built with Electron.
 
-**Bruce** and **Jazz** walk above your taskbar. Click one to open a themed AI terminal popover. Same characters, walk animations, thinking bubbles, sounds, themes, and CLI providers as the original.
+**Sunny** and **Sinnu** walk above your taskbar. Click one to open a themed AI terminal popover. Same characters, walk animations, thinking bubbles, sounds, themes, and CLI providers as the original.
 
 ## Features (parity with lil-agents)
 
-- Transparent **HTML5 `<video>`** walk loops (`walk-bruce-01.mov`, `walk-jazz-01.mov`)
-- Bruce & Jazz with per-character walk timing, colors, and collision avoidance
+- Transparent **HTML5 `<video>`** walk loops (`walk-bruce-01.webm`, `walk-jazz-01.webm`)
+- Sunny & Sinnu with per-character walk timing, colors, and collision avoidance
 - AI terminals: **Claude**, **Codex**, **Copilot**, **Gemini**, **OpenCode**, **OpenClaw**
 - Themes: **Peach**, **Midnight**, **Cloud**, **Moss**
 - Character sizes: Large / Medium / Small
@@ -63,6 +63,10 @@ Then extend `character/index.html` to prefer `.webm` when `.mov` fails.
 
 Set `OPENCLAW_GATEWAY_URL` and `OPENCLAW_GATEWAY_TOKEN`, or use **Tray → Provider → Advanced Settings**.
 
+## Attribution
+
+Inspired by [lil-agents](https://github.com/ryanstephen/lil-agents) and extended into Companion OS with desktop agents, onboarding, providers, actions, analytics, updater system, and Windows-first UX. Animation assets (walk videos, sounds) are sourced from lil-agents and remain © ryanstephen / lil-agents contributors.
+
 ## License
 
-MIT — animation assets © lil-agents / ryanstephen; use under same spirit as the upstream project for personal use.
+MIT © 2026 Akhil — see [LICENSE](./LICENSE).

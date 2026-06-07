@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Cross-platform Electron port of lil-agents. Two animated desktop characters (Bruce and Jazz)
+Cross-platform Electron port of lil-agents. Two animated desktop characters (Sunny and Sinnu)
 walk above the Windows taskbar. Transparent BrowserWindow per character, VP8-alpha WebM video,
 system tray control, thinking-bubble overlays, and a popover terminal for AI sessions.
 
@@ -27,7 +27,7 @@ system tray control, thinking-bubble overlays, and a popover terminal for AI ses
 - `defaultPosition()` places character at bottom-right (or left) with 40px margin
 
 ### Controller (src/main/controller.ts)
-- Injects `bruce.store = this.store` and `jazz.store = this.store` before any property access
+- Injects `sunny.store = this.store` and `sinnu.store = this.store` before any property access
 - Updated all `char.window` → `char.win` and `char.popoverWindow` → `char.popoverWin` references
 
 ### Renderer (src/renderer/character/index.html)
@@ -80,7 +80,7 @@ system tray control, thinking-bubble overlays, and a popover terminal for AI ses
 ### P0 — Must verify before release
 - [ ] Confirm VP8 alpha transparency renders correctly (characters float, no black box)
 - [ ] Measure idle CPU with both characters walking for 5 minutes
-- [ ] Test tray menu: toggle Bruce/Jazz, change size, change theme
+- [ ] Test tray menu: toggle Sunny/Sinnu, change size, change theme
 
 ### P1 — Polish
 - [ ] Remove `.mov` files from assets (save ~60 MB in packaged build)

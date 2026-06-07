@@ -2,12 +2,18 @@ import { BrowserWindow, screen } from 'electron';
 import path from 'path';
 import type { AgentSession, DockArea } from '../shared/types';
 import { AgentProviderId } from '../shared/types';
-import { createSession } from '../shared/providers';
+import { createSession, PROVIDERS, isProviderAvailable } from '../shared/providers';
 import { getTheme, withCharacterColor, type PopoverTheme } from '../shared/themes';
+import { ROLES } from '../shared/roles';
+import { parseActionFromResponse, type ActionIntent } from '../brain/actions';
+import { loadMemory, saveSession, buildSystemPrompt } from '../brain/memory';
 import { visualHeight, visualWidth, windowSize, safePosition, defaultPosition, type CharacterSizeId } from './scale-manager';
 import { assetsPath, rendererPath } from './paths';
 import type { CompanionController } from './controller';
 import type Store from 'electron-store';
+
+// ── v0.1 Feature flags ────────────────────────────────────────────────────────
+const ENABLE_MEMORY = false; // Memory system gated for v0.1
 
 const VIDEO_DURATION = 10;
 
@@ -121,6 +127,18 @@ export class WalkerCharacter {
   session: AgentSession | null = null;
   private currentStreamingText = '';
 
+  // Brain — pending action awaiting user approval
+  pendingAction: ActionIntent | null = null;
+  telegramCallback: ((text: string) => void) | null = null;
+
+  // Popover readiness — prevents sending IPC before renderer page loads
+  private popoverReady = false;
+  private pendingPopoverOpen: (() => void) | null = null;
+
+  // Drag state
+  isDragging = false;
+  dragOffsetX = 0;
+
   // Position deduplication
   private lastSetX = -9999;
   private lastSetY = -9999;
@@ -141,6 +159,18 @@ export class WalkerCharacter {
     this.store.set(`${this.name}Provider`, v);
   }
 
+  get displayName(): string {
+    return (this.store.get(`${this.name}DisplayName`) as string) || this.name;
+  }
+  set displayName(v: string) {
+    const trimmed = v.trim();
+    if (trimmed && trimmed !== this.name) {
+      this.store.set(`${this.name}DisplayName`, trimmed);
+    } else {
+      this.store.delete(`${this.name}DisplayName`);
+    }
+  }
+
   get size(): CharacterSizeId {
     const raw = this.store.get(`${this.name}Size`) as string | undefined;
     if (raw === 'big') return 'large';
@@ -157,6 +187,15 @@ export class WalkerCharacter {
   // ── Setup ──────────────────────────────────────────────────────────────────
 
   setup(): void {
+    // Restore persisted visibility (default: visible)
+    this.isManuallyVisible = (this.store.get(`${this.name}Visible`) as boolean | undefined) ?? true;
+
+    // Restore persisted position progress (default: current value set by controller)
+    const storedProgress = this.store.get(`${this.name}PosProgress`) as number | undefined;
+    if (typeof storedProgress === 'number' && storedProgress >= 0 && storedProgress <= 1) {
+      this.positionProgress = storedProgress;
+    }
+
     const { w, h } = windowSize(this.size);
     const pos = defaultPosition(w, h, this.positionProgress > 0.5 ? 'right' : 'left');
 
@@ -192,7 +231,9 @@ export class WalkerCharacter {
     });
 
     this.win.once('ready-to-show', () => {
-      this.win.showInactive();
+      if (this.isManuallyVisible) {
+        this.win.showInactive();
+      }
     });
   }
 
@@ -201,10 +242,43 @@ export class WalkerCharacter {
     this.win.setSize(w, h);
   }
 
+  resetPosition(): void {
+    const { w, h } = windowSize(this.size);
+    const side = this.positionProgress > 0.5 ? 'right' : 'left';
+    const pos = defaultPosition(w, h, side);
+    // Sync positionProgress so the tick loop doesn't snap the character back
+    this.positionProgress = side === 'right' ? 0.9 : 0.1;
+    this.walkStartPos = this.positionProgress;
+    this.walkEndPos = this.positionProgress;
+    this.isWalking = false;
+    this.isPaused = true;
+    this.pauseEndTime = performance.now() / 1000 + 3;
+    this.win.setBounds({ x: pos.x, y: pos.y, width: w, height: h });
+    this.lastSetX = pos.x;
+    this.lastSetY = pos.y;
+  }
+
+  // ── Drag-to-reposition ─────────────────────────────────────────────────────
+
+  startDrag(offsetX: number): void {
+    this.isDragging = true;
+    this.dragOffsetX = offsetX;
+    this.isWalking = false;
+    this.isPaused = true;
+    this.sendToChar('pause');
+  }
+
+  endDrag(): void {
+    this.isDragging = false;
+    this.store.set(`${this.name}PosProgress`, this.positionProgress);
+    this.pauseEndTime = performance.now() / 1000 + 3;
+  }
+
   // ── Visibility ─────────────────────────────────────────────────────────────
 
   setManuallyVisible(visible: boolean): void {
     this.isManuallyVisible = visible;
+    this.store.set(`${this.name}Visible`, visible);
     if (visible && !this.environmentHiddenAt) {
       this.win.showInactive();
     } else if (!visible) {
@@ -249,12 +323,12 @@ export class WalkerCharacter {
   // ── Click / Popover ────────────────────────────────────────────────────────
 
   handleClick(): void {
-    if (this.isOnboarding) { this.openOnboardingPopover(); return; }
+    if (this.isOnboarding) { this.openOnboardingPopover(); return; } // Clicking opens/reopens onboarding
     if (this.isIdleForPopover) this.closePopover();
     else this.openPopover();
   }
 
-  private openOnboardingPopover(): void {
+  openOnboardingPopover(): void {
     this.showingCompletion = false;
     this.hideBubble();
     this.isIdleForPopover = true;
@@ -263,23 +337,32 @@ export class WalkerCharacter {
     this.sendToChar('pause');
     this.sendToChar('seek-start');
 
-    this.ensurePopover();
-    const welcome =
-      "hey! we're bruce and jazz — your lil dock agents.\n\n" +
-      "click either of us to open a Claude AI chat. we'll walk around while you work " +
-      'and let you know when Claude\'s thinking.\n\n' +
-      'check the system tray icon for themes, sounds, and more options.\n\n' +
-      'click anywhere outside to dismiss, then click us again to start chatting.';
+    // Build provider status for the onboarding UI (only main 3)
+    const providerStatus = PROVIDERS
+      .filter(p => ['claude', 'copilot', 'gemini'].includes(p.id))
+      .map(p => ({
+        id: p.id,
+        label: p.displayName,
+        available: isProviderAvailable(p.id),
+        installInstructions: p.installInstructions,
+      }));
 
-    this.popoverWin?.webContents.send('popover:init', {
-      name: this.name,
-      onboarding: true,
-      welcome,
-      provider: this.provider,
-      theme: this.resolvedTheme(),
-      characterColor: this.characterColor,
+    this.ensurePopover();
+    this.sendWhenReady(() => {
+      this.popoverWin?.webContents.send('popover:init', {
+        internalName: this.name,
+        name: this.displayName,
+        onboarding: true,
+        welcome: 'onboarding-v1',
+        provider: this.provider,
+        theme: this.resolvedTheme(),
+        characterColor: this.characterColor,
+        providerStatus,
+      });
+      this.updatePopoverPosition();
+      this.popoverWin?.showInactive();
+      this.popoverWin?.focus();
     });
-    this.popoverWin?.showInactive();
   }
 
   openPopover(): void {
@@ -295,33 +378,68 @@ export class WalkerCharacter {
     this.hideBubble();
 
     if (!this.session) {
-      const sess = createSession(this.provider);
+      const memory = ENABLE_MEMORY ? loadMemory() : '';
+      const sess = createSession(this.provider, buildSystemPrompt(memory));
       this.session = sess;
       this.wireSession(sess);
       sess.start();
     }
 
+    const providerStatus = PROVIDERS
+      .filter(p => ['claude', 'copilot', 'gemini', 'codex'].includes(p.id))
+      .map(p => ({
+        id: p.id,
+        label: p.displayName,
+        available: isProviderAvailable(p.id),
+        installInstructions: p.installInstructions,
+      }));
+
     this.ensurePopover();
-    if (this.session.history.length) {
-      this.popoverWin?.webContents.send('popover:replay', this.session.history);
-    }
-    this.popoverWin?.webContents.send('popover:init', {
-      name: this.name,
-      provider: this.provider,
-      theme: this.resolvedTheme(),
-      characterColor: this.characterColor,
+    const history = this.session.history.slice();
+    this.sendWhenReady(() => {
+      if (history.length) {
+        this.popoverWin?.webContents.send('popover:replay', history);
+      }
+      this.popoverWin?.webContents.send('popover:init', {
+        internalName: this.name,
+        name: this.displayName,
+        provider: this.provider,
+        theme: this.resolvedTheme(),
+        characterColor: this.characterColor,
+        role: ROLES[this.name] ?? null,
+        providerStatus,
+      });
+      this.updatePopoverPosition();
+      this.popoverWin?.show();
+      this.popoverWin?.focus();
     });
-    this.updatePopoverPosition();
-    this.popoverWin?.show();
-    this.popoverWin?.focus();
   }
 
   closePopover(): void {
     if (!this.isIdleForPopover) return;
     if (this.isOnboarding) {
-      this.isOnboarding = false;
-      this.controller.completeOnboarding();
+      // User dismissed onboarding without completing it.
+      // Keep isOnboarding=true so clicking the character reopens it.
+      // Do NOT call completeOnboarding() — store key stays unset so next
+      // launch triggers onboarding again.
+      console.log('[Onboarding] dismissed without completing — will reshow on next click/launch');
+      this.popoverWin?.hide();
+      this.isIdleForPopover = false;
+      this.pauseEndTime = performance.now() / 1000 + 2 + Math.random() * 3;
+      return;
     }
+
+    // Save recent conversation to memory (gated for v0.1)
+    if (ENABLE_MEMORY && this.session?.history.length) {
+      const msgs = this.session.history
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .slice(-6);
+      if (msgs.length) {
+        const summary = msgs.map(m => `${m.role}: ${m.text.slice(0, 200)}`).join('\n');
+        saveSession(this.name, summary);
+      }
+    }
+
     this.popoverWin?.hide();
     this.isIdleForPopover = false;
 
@@ -341,27 +459,72 @@ export class WalkerCharacter {
     this.session?.terminate();
     this.session = null;
     this.currentStreamingText = '';
+    this.pendingAction = null;
     this.showingCompletion = false;
     this.hideBubble();
-    const sess = createSession(this.provider);
+    const memory = ENABLE_MEMORY ? loadMemory() : '';
+    const sess = createSession(this.provider, buildSystemPrompt(memory));
     this.session = sess;
     this.wireSession(sess);
     sess.start();
     this.popoverWin?.webContents.send('popover:session-reset');
   }
 
+  async askAi(text: string): Promise<string> {
+    if (!this.session) {
+      const memory = ENABLE_MEMORY ? loadMemory() : '';
+      const sess = createSession(this.provider, buildSystemPrompt(memory));
+      this.session = sess;
+      this.wireSession(sess);
+      sess.start();
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result: string): void => {
+        if (settled) return;
+        settled = true;
+        this.telegramCallback = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish('(no response — timeout)'), 30000);
+      this.telegramCallback = (r) => { clearTimeout(timer); finish(r); };
+      this.session!.send(text);
+    });
+  }
+
   private wireSession(session: AgentSession): void {
+    let turnText = '';
     session.wire({
       onText: (text) => {
         this.currentStreamingText += text;
+        turnText += text;
         this.popoverWin?.webContents.send('popover:stream', text);
       },
       onTurnComplete: () => {
         this.popoverWin?.webContents.send('popover:stream-end');
         this.playCompletionSound();
         this.showCompletionBubble();
+
+        // If Claude suggested an ACTION:, show the approval bubble
+        const action = parseActionFromResponse(turnText);
+        if (action) {
+          this.pendingAction = action;
+          this.popoverWin?.webContents.send('popover:approval-request', action.description);
+        }
+
+        // Deliver response to Telegram if a command is pending
+        if (this.telegramCallback) {
+          const cb = this.telegramCallback;
+          this.telegramCallback = null;
+          cb(turnText);
+        }
+
+        turnText = '';
       },
-      onError: (text) => this.popoverWin?.webContents.send('popover:error', text),
+      onError: (text) => {
+        this.popoverWin?.webContents.send('popover:error', text);
+        if (this.telegramCallback) { const cb = this.telegramCallback; this.telegramCallback = null; cb(`Error: ${text}`); }
+      },
       onToolUse: (toolName, input) => {
         this.popoverWin?.webContents.send('popover:tool-use', toolName, formatToolInput(input));
       },
@@ -369,16 +532,21 @@ export class WalkerCharacter {
         this.popoverWin?.webContents.send('popover:tool-result', summary, isError),
       onProcessExit: () => {
         this.popoverWin?.webContents.send('popover:stream-end');
-        this.popoverWin?.webContents.send('popover:error', `${this.provider} session ended.`);
+        this.popoverWin?.webContents.send('popover:error', `${this.provider} session ended. Close and reopen to reconnect.`);
+        if (this.telegramCallback) { const cb = this.telegramCallback; this.telegramCallback = null; cb('(session ended)'); }
+        // Null the session so openPopover() creates a fresh one on next open.
+        this.session = null;
       },
     });
   }
 
+
   private ensurePopover(): void {
     if (this.popoverWin && !this.popoverWin.isDestroyed()) return;
+    this.popoverReady = false;
     this.popoverWin = new BrowserWindow({
       width: 420,
-      height: 310,
+      height: 360,
       show: false,
       frame: false,
       transparent: true,
@@ -397,7 +565,22 @@ export class WalkerCharacter {
       this.popoverWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
     }
     this.popoverWin.loadFile(rendererPath('popover/index.html'));
-    // No ready-to-show: we send popover:init after open, which initializes content
+    // Fire pending open callback once the renderer is ready to receive IPC
+    this.popoverWin.webContents.once('did-finish-load', () => {
+      this.popoverReady = true;
+      if (this.pendingPopoverOpen) {
+        this.pendingPopoverOpen();
+        this.pendingPopoverOpen = null;
+      }
+    });
+  }
+
+  private sendWhenReady(fn: () => void): void {
+    if (this.popoverReady) {
+      fn();
+    } else {
+      this.pendingPopoverOpen = fn;
+    }
   }
 
   resolvedTheme(): PopoverTheme {
@@ -412,13 +595,14 @@ export class WalkerCharacter {
     const [cx, cy] = this.win.getPosition();
     const [cw] = this.win.getSize();
     const [pw, ph] = this.popoverWin.getSize();
-    let x = cx + cw / 2 - pw / 2;
-    const y = cy - 15;
+    // Center horizontally over character; float above character window top with 8px gap
+    let x = cx + Math.round(cw / 2) - Math.round(pw / 2);
+    let y = cy - ph - 8;
     const display = screen.getDisplayMatching(this.win.getBounds());
     const wa = display.workArea;
     x = Math.max(wa.x + 4, Math.min(x, wa.x + wa.width - pw - 4));
-    const clampedY = Math.min(y, wa.y + wa.height - ph - 4);
-    this.popoverWin.setPosition(Math.round(x), Math.round(clampedY));
+    y = Math.max(wa.y + 4, Math.min(y, wa.y + wa.height - ph - 4));
+    this.popoverWin.setPosition(Math.round(x), Math.round(y));
   }
 
   // ── Thinking Bubble ────────────────────────────────────────────────────────
@@ -448,7 +632,8 @@ export class WalkerCharacter {
   showCompletionBubble(): void {
     this.currentPhrase = COMPLETION_PHRASES[Math.floor(Math.random() * COMPLETION_PHRASES.length)]!;
     this.showingCompletion = true;
-    this.completionBubbleExpiry = performance.now() / 1000 + 3;
+    // When popover is open keep showingCompletion alive until the user closes it
+    this.completionBubbleExpiry = performance.now() / 1000 + (this.isIdleForPopover ? 9999 : 3);
     if (!this.isIdleForPopover) this.showBubble(this.currentPhrase, true);
   }
 
@@ -578,8 +763,9 @@ export class WalkerCharacter {
 
     const [name, ext] = COMPLETION_SOUNDS[idx]!;
     const soundPath = assetsPath('sounds', `${name}.${ext}`).replace(/\\/g, '/');
+    const filePrefix = soundPath.startsWith('/') ? 'file://' : 'file:///';
     this.win.webContents
-      .executeJavaScript(`new Audio('file://${soundPath}').play().catch(()=>{})`)
+      .executeJavaScript(`new Audio('${filePrefix}${soundPath}').play().catch(()=>{})`)
       .catch(() => {});
   }
 
@@ -650,6 +836,18 @@ export class WalkerCharacter {
     this.currentTravelDistance = Math.max(dock.dockWidth - this.displayWidth, 0);
     const now = performance.now() / 1000;
 
+    // ── Drag override — follow cursor ─────────────────────────────────────
+    if (this.isDragging) {
+      const cursor = screen.getCursorScreenPoint();
+      const travel = this.currentTravelDistance;
+      if (travel > 0) {
+        const winLeft = cursor.x - this.dragOffsetX;
+        this.positionProgress = Math.max(0, Math.min(1, (winLeft - dock.dockX) / travel));
+      }
+      this.setPosition(dock);
+      return;
+    }
+
     if (this.isIdleForPopover) {
       this.setPosition(dock);
       this.updatePopoverPosition();
@@ -686,6 +884,7 @@ export class WalkerCharacter {
     const flipComp = this.goingRight ? 0 : this.flipXOffset;
     const x = Math.round(dock.dockX + travel * this.positionProgress + flipComp);
     const h = Math.round(this.displayHeight);
+    const w = Math.round(this.displayWidth);
     const y = Math.round(dock.dockTopY - h + h * 0.15 + this.yOffset);
 
     // Validate position — if outside screen, reset to default
@@ -693,17 +892,18 @@ export class WalkerCharacter {
     const wa = display.workArea;
     if (x < wa.x - this.displayWidth || x > wa.x + wa.width + this.displayWidth ||
         y < wa.y - this.displayHeight || y > wa.y + wa.height + this.displayHeight * 2) {
-      const pos = defaultPosition(Math.round(this.displayWidth), h, this.positionProgress > 0.5 ? 'right' : 'left');
-      this.win.setPosition(pos.x, pos.y);
+      const pos = defaultPosition(w, h, this.positionProgress > 0.5 ? 'right' : 'left');
+      // setBounds enforces size atomically with position, preventing DWM surface expansion
+      this.win.setBounds({ x: pos.x, y: pos.y, width: w, height: h });
       this.lastSetX = pos.x;
       this.lastSetY = pos.y;
       return;
     }
 
-    // Deduplicate — only call setPosition when pixel position changed
+    // Deduplicate — only call setBounds when pixel position changed
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     if (x !== this.lastSetX || y !== this.lastSetY) {
-      this.win.setPosition(x, y);
+      this.win.setBounds({ x, y, width: w, height: h });
       this.lastSetX = x;
       this.lastSetY = y;
     }

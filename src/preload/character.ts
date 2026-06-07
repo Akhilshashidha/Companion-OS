@@ -11,4 +11,9 @@ contextBridge.exposeInMainWorld('companion', {
   videoReady: (name: string) => ipcRenderer.send('char:video-ready', name),
   /** Toggle click-through. ignore=true → events pass through to desktop. */
   setIgnoreMouse: (ignore: boolean) => ipcRenderer.send('char:ignore-mouse', ignore),
+  contextMenu: (name: string) => ipcRenderer.send('char:context-menu', name),
+  dragStart: (name: string, offsetX: number) => ipcRenderer.send('char:drag-start', name, offsetX),
+  dragEnd: (name: string) => ipcRenderer.send('char:drag-end', name),
+  reportError: (message: string, stack?: string) =>
+    ipcRenderer.send('sentry:renderer-error', { message, stack }),
 });

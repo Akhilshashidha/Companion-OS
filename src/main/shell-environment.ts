@@ -32,13 +32,17 @@ export function resolveShellEnv(): Promise<Record<string, string> | null> {
 
     const proc = spawn(shell, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
-    proc.stdout.on('data', (d) => (stdout += d.toString()));
-    proc.on('close', () => {
-      const env = parseEnvOutput(stdout);
+    let settled = false;
+    const finish = (env: Record<string, string> | null): void => {
+      if (settled) return;
+      settled = true;
       if (env) cachedEnv = env;
       resolve(env);
-    });
-    proc.on('error', () => resolve(null));
+    };
+    const timer = setTimeout(() => finish(null), 5000);
+    proc.stdout.on('data', (d) => (stdout += d.toString()));
+    proc.on('close', () => { clearTimeout(timer); finish(parseEnvOutput(stdout)); });
+    proc.on('error', () => { clearTimeout(timer); finish(null); });
   });
 }
 
@@ -48,17 +52,31 @@ export async function findBinary(name: string, fallbackPaths: string[]): Promise
   const pathStr = env?.[pathKey] || process.env[pathKey] || process.env.PATH || '';
 
   const sep = process.platform === 'win32' ? ';' : ':';
-  const ext = process.platform === 'win32' ? '.exe' : '';
+  const winExts = ['.cmd', '.exe', ''];
 
   for (const dir of pathStr.split(sep)) {
     if (!dir) continue;
-    const candidate = path.join(dir, name + ext);
-    if (existsSync(candidate)) return candidate;
+    if (process.platform === 'win32') {
+      for (const ext of winExts) {
+        const candidate = path.join(dir, name + ext);
+        if (existsSync(candidate)) return candidate;
+      }
+    } else {
+      const candidate = path.join(dir, name);
+      if (existsSync(candidate)) return candidate;
+    }
   }
 
   for (const fallback of fallbackPaths) {
-    const withExt = fallback.endsWith(ext) ? fallback : fallback + ext;
-    if (existsSync(withExt)) return withExt;
+    if (existsSync(fallback)) return fallback;
+    if (process.platform === 'win32') {
+      for (const ext of winExts) {
+        if (!fallback.endsWith(ext)) {
+          const withExt = fallback + ext;
+          if (existsSync(withExt)) return withExt;
+        }
+      }
+    }
   }
 
   return null;
@@ -67,12 +85,20 @@ export async function findBinary(name: string, fallbackPaths: string[]): Promise
 export function processEnvironment(extraPaths: string[] = []): NodeJS.ProcessEnv {
   const home = homedir();
   const env = { ...(cachedEnv ?? process.env) };
+  const isWin = process.platform === 'win32';
+  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
   const essential = [
     path.join(home, '.local', 'bin'),
     path.join(home, '.local', 'share', 'claude', 'versions'),
     path.join(home, '.npm-global', 'bin'),
     '/usr/local/bin',
     '/opt/homebrew/bin',
+    ...(isWin ? [
+      path.join(appData, 'npm'),
+      path.join(localAppData, 'Programs', 'claude'),
+      path.join(appData, 'Claude', 'bin'),
+    ] : []),
     ...extraPaths,
   ];
   const pathKey = process.platform === 'win32' ? 'Path' : 'PATH';

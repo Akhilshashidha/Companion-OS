@@ -5,15 +5,24 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <script>
+    window.addEventListener('error', function(e) {
+      window.companion?.reportError?.(e.message || String(e.error), e.error?.stack || '');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      window.companion?.reportError?.('Unhandled rejection: ' + String(e.reason), e.reason?.stack || '');
+    });
+  </script>
   <div id="shell">
     <header id="titlebar">
       <button id="provider-btn" type="button"></button>
       <button id="refresh-btn" type="button" title="Refresh">↻</button>
       <button id="copy-btn" type="button" title="Copy">⧉</button>
     </header>
+    <div id="quick-actions"></div>
     <div id="terminal"></div>
-    <input id="input" type="text" autocomplete="off" spellcheck="false" />
+    <textarea id="input" rows="1" autocomplete="off" spellcheck="false" placeholder="Ask Claude… (Shift+Enter for newline)"></textarea>
   </div>
-  <script src="terminal.js"></script>
+  <script type="module" src="terminal.js"></script>
 </body>
 </html>

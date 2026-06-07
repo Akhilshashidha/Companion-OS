@@ -7,6 +7,14 @@
 <body>
   <video id="walker" loop muted playsinline></video>
   <script>
+    window.addEventListener('error', function(e) {
+      window.companion?.reportError?.(e.message || String(e.error), e.error?.stack || '');
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      window.companion?.reportError?.('Unhandled rejection: ' + String(e.reason), e.reason?.stack || '');
+    });
+  </script>
+  <script>
     const params = new URLSearchParams(location.search);
     const name = params.get('name') || '';
     const videoBase = params.get('video') || '';
@@ -59,17 +67,60 @@
     });
 
     document.addEventListener('mouseleave', () => {
+      if (_dragging) return; // keep events alive while drag is in progress
       if (!ignoreActive) {
         ignoreActive = true;
         window.companion?.setIgnoreMouse?.(true);
       }
     });
 
+    // ── Drag-to-reposition ────────────────────────────────────────────────
+    let _dragStartClientX = 0, _dragStartClientY = 0;
+    let _dragStarted = false, _dragging = false, _wasDragging = false;
+    const DRAG_THRESH = 5;
+
+    video.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !isInHitZone(e.clientX, e.clientY)) return;
+      _dragStartClientX = e.clientX;
+      _dragStartClientY = e.clientY;
+      _dragStarted = true;
+      _dragging = false;
+      _wasDragging = false;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!_dragStarted) return;
+      const dx = e.clientX - _dragStartClientX;
+      const dy = e.clientY - _dragStartClientY;
+      if (!_dragging && (Math.abs(dx) > DRAG_THRESH || Math.abs(dy) > DRAG_THRESH)) {
+        _dragging = true;
+        window.companion?.dragStart?.(name, _dragStartClientX);
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (_dragging) {
+        _wasDragging = true;
+        window.companion?.dragEnd?.(name);
+      }
+      _dragStarted = false;
+      _dragging = false;
+    });
+
     // ── Click handler ─────────────────────────────────────────────────────
     video.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (_wasDragging) { _wasDragging = false; return; }
       if (isInHitZone(e.clientX, e.clientY)) {
         window.companion?.click?.(name);
+      }
+    });
+
+    // ── Right-click context menu ──────────────────────────────────────────
+    document.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (isInHitZone(e.clientX, e.clientY)) {
+        window.companion?.contextMenu?.(name);
       }
     });
 

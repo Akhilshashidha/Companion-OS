@@ -40,11 +40,11 @@ export function firstAvailableProvider(): AgentProviderId {
   return 'claude';
 }
 
-export function createSession(id: AgentProviderId): AgentSession {
+export function createSession(id: AgentProviderId, systemPrompt?: string): AgentSession {
   // Lazy require avoids circular imports at module load
   switch (id) {
     case 'claude':
-      return new (require('../main/sessions/claude').ClaudeSession)();
+      return new (require('../main/sessions/claude').ClaudeSession)(systemPrompt);
     case 'codex':
       return new (require('../main/sessions/codex').CodexSession)();
     case 'copilot':

@@ -1,20 +1,24 @@
 {
   "name": "companion-os",
   "version": "1.0.0",
-  "description": "Cross-platform lil-agents — Bruce and Jazz walk above your taskbar",
+  "description": "Cross-platform lil-agents — Sunny and Sinnu walk above your taskbar",
   "main": "dist/main/index.js",
   "author": "companion-os",
   "license": "MIT",
   "scripts": {
-    "build": "tsc && node scripts/copy-static.mjs",
+    "build": "tsc && tsc -p tsconfig.renderer.json && node scripts/copy-static.mjs",
     "start": "npm run build && electron .",
     "dev": "npm run build && electron .",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "release": "npm run build && electron-builder --publish=always"
   },
   "dependencies": {
     "@noble/ed25519": "^2.2.3",
+    "@sentry/electron": "^7.13.0",
     "electron-store": "^8.2.0",
+    "electron-updater": "^6.8.3",
+    "posthog-node": "^5.21.2",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -22,16 +26,76 @@
     "@types/ws": "^8.5.14",
     "electron": "^34.2.0",
     "electron-builder": "^25.1.8",
+    "playwright-core": "^1.60.0",
     "typescript": "^5.8.2"
   },
   "build": {
     "appId": "app.companion-os",
-    "productName": "companion-os",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "assets/**/*"],
-    "extraResources": [{ "from": "assets", "to": "assets" }],
-    "win": { "target": ["nsis"] },
-    "linux": { "target": ["AppImage", "deb"] },
-    "mac": { "target": ["dmg"], "category": "public.app-category.utilities" }
+    "productName": "Companion OS",
+    "asar": true,
+    "publish": {
+      "provider": "github",
+      "owner": "Akhilshashidha",
+      "repo": "Companion-OS"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "companion-os",
+      "artifactName": "Companion-OS-Setup-${version}.${ext}",
+      "icon": "build/icon.ico",
+      "compression": "maximum",
+      "sign": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Companion OS",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "perMachine": false,
+      "allowElevation": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.utilities"
+    }
   }
 }

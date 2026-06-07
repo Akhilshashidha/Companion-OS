@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8" /></head>
+<body>
+<script>
+  window.addEventListener('error', function(e) {
+    window.voice?.reportError?.(e.message || String(e.error), e.error?.stack || '');
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    window.voice?.reportError?.('Unhandled rejection: ' + String(e.reason), e.reason?.stack || '');
+  });
+</script>
+<script type="module" src="listener.js"></script>
+</body>
+</html>
